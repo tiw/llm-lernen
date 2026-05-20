@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Verify utils imports and model loading
+        run: |
+          python -c "
+          from utils import load_model, get_logits, get_attention, get_embeddings
+          model, tokenizer = load_model('gpt2')
+          assert model.config.n_layer == 12
+          assert model.config.n_head == 12
+
+          tokens = get_logits(model, tokenizer, 'Hello world', top_k=5)
+          assert len(tokens) == 5
+          assert all(isinstance(t[1], float) for t in tokens)
+
+          attns, toks = get_attention(model, tokenizer, 'test input')
+          assert len(attns) == 12
+          assert attns[0].shape[1] == 12
+
+          embs, words = get_embeddings(model, tokenizer, ['hello', 'world'])
+          assert embs.shape == (2, 768)
+
+          print('All checks passed')
+          "
+
+      - name: Validate notebooks are valid JSON
+        run: |
+          python -c "
+          import json, glob
+          for nb in glob.glob('*.ipynb'):
+              with open(nb) as f:
+                  data = json.load(f)
+              assert data['nbformat'] == 4
+              assert len(data['cells']) > 0
+              print(f'{nb}: {len(data[\"cells\"])} cells OK')
+          "
